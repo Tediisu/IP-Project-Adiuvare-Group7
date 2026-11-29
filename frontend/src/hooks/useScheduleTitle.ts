@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 
 export const DEFAULT_SCHEDULE_TITLE = 'My Schedule'
 
-const STORAGE_KEY = 'scheduleTitle'
+export const SCHEDULE_TITLE_KEY = 'scheduleTitle'
+const STORAGE_KEY = SCHEDULE_TITLE_KEY
 const MAX_LENGTH = 60
 
 function loadTitle(): string {

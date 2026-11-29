@@ -86,17 +86,25 @@ def delete_session(token: str | None) -> None:
 
 
 def adopt_guest_data(guest_id: str | None, user_id: str) -> None:
-    """Carry a guest's schedule into the account they just signed in to.
+    """Move a guest's schedule into the account they just signed in to.
 
-    Only fills an empty account, so signing in on a shared computer never mixes a guest's
-    classes into an existing schedule or overwrites the account's saved settings.
+    Guest classes are added to the account's schedule, skipping exact duplicates, so work done
+    as a guest is never lost on sign-in. Guest settings only fill an account that has none, so
+    an account's saved settings are never overwritten. Afterwards nothing is left under the guest
+    id, and the caller clears the guest cookie, so this browser's next guest starts fresh.
     """
     if not guest_id or not _GUEST_ID.match(guest_id):
         return
     guest, user = f"guest:{guest_id}", f"user:{user_id}"
     with connect() as conn:
-        if conn.execute("SELECT 1 FROM items WHERE owner = ? LIMIT 1", (user,)).fetchone() is None:
-            conn.execute("UPDATE items SET owner = ? WHERE owner = ?", (user, guest))
+        # Items are serialized the same way on every write, so equal JSON means an identical class.
+        existing = {row["data"] for row in conn.execute("SELECT data FROM items WHERE owner = ?", (user,))}
+        for row in conn.execute("SELECT id, data FROM items WHERE owner = ?", (guest,)).fetchall():
+            if row["data"] in existing:
+                conn.execute("DELETE FROM items WHERE id = ?", (row["id"],))
+            else:
+                conn.execute("UPDATE items SET owner = ? WHERE id = ?", (user, row["id"]))
+                existing.add(row["data"])
         conn.execute(
             """
             INSERT OR IGNORE INTO app_state (owner, data, updated_at)
@@ -104,6 +112,7 @@ def adopt_guest_data(guest_id: str | None, user_id: str) -> None:
             """,
             (user, guest),
         )
+        conn.execute("DELETE FROM app_state WHERE owner = ?", (guest,))
 
 
 def set_session_cookie(response: Response, token: str) -> None:

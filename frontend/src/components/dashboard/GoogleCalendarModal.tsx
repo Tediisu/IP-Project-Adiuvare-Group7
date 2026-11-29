@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import googleIcon from '../../assets/icons/google-g.svg'
 import type { ScheduleItem } from '../../api/items'
-import { formatTime, fromMinutes, toMinutes } from '../../lib/schedule'
+import { DAY_NAMES, type Day, formatTime, fromMinutes, nextDateFor, sortDays, toMinutes } from '../../lib/schedule'
 import Modal, { ModalCloseButton } from '../Modal'
 import TypeBadges from './TypeBadges'
 import '../AuthModal.css'
@@ -24,21 +24,42 @@ interface GoogleCalendarModalProps {
   onConfirm: (entries: CalendarImportEntry[]) => void
 }
 
+/** One class as edited in the modal; it becomes one calendar event per meeting day. */
+interface ClassDraft extends Omit<CalendarImportEntry, 'date'> {
+  /** First date for each meeting day, in Mon–Sun order. */
+  dates: { day: Day; date: string }[]
+}
+
 function GoogleCalendarModal({ items, signedIn, onClose, onConfirm }: GoogleCalendarModalProps) {
   const [connecting, setConnecting] = useState(false)
-  const [entries, setEntries] = useState<CalendarImportEntry[]>(() =>
+  const [entries, setEntries] = useState<ClassDraft[]>(() =>
     items.map((item) => ({
       itemId: item.id,
       title: item.title,
-      date: '',
+      // Starts on each day's next occurrence (today counts); edit only to start on a different date.
+      dates: sortDays(item.days).map((day) => ({ day, date: nextDateFor(day) })),
       start: fromMinutes(toMinutes(item.start_time)),
       end: fromMinutes(toMinutes(item.end_time)),
       repeatWeekly: false,
     })),
   )
 
-  function update(index: number, patch: Partial<CalendarImportEntry>) {
+  function update(index: number, patch: Partial<ClassDraft>) {
     setEntries((prev) => prev.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)))
+  }
+
+  function updateDate(index: number, day: Day, date: string) {
+    setEntries((prev) =>
+      prev.map((entry, i) =>
+        i === index ? { ...entry, dates: entry.dates.map((d) => (d.day === day ? { day, date } : d)) } : entry,
+      ),
+    )
+  }
+
+  const incomplete = entries.some((e) => !e.start || !e.end || e.dates.some((d) => !d.date))
+
+  function confirm() {
+    onConfirm(entries.flatMap(({ dates, ...entry }) => dates.map(({ date }) => ({ ...entry, date }))))
   }
 
   const header = (
@@ -124,11 +145,15 @@ function GoogleCalendarModal({ items, signedIn, onClose, onConfirm }: GoogleCale
                 <span>·</span>
                 {formatTime(item.start_time)} – {formatTime(item.end_time)}
               </p>
+              <div className="gcal-fields gcal-dates">
+                {entry.dates.map(({ day, date }) => (
+                  <label key={day}>
+                    {DAY_NAMES[day]}
+                    <input type="date" value={date} onChange={(e) => updateDate(i, day, e.target.value)} />
+                  </label>
+                ))}
+              </div>
               <div className="gcal-fields">
-                <label>
-                  Date
-                  <input type="date" value={entry.date} onChange={(e) => update(i, { date: e.target.value })} />
-                </label>
                 <label>
                   Start
                   <input type="time" value={entry.start} onChange={(e) => update(i, { start: e.target.value })} />
@@ -158,9 +183,9 @@ function GoogleCalendarModal({ items, signedIn, onClose, onConfirm }: GoogleCale
         <button
           type="button"
           className="btn btn-accent"
-          disabled={items.length === 0 || entries.some((e) => !e.date || !e.start || !e.end)}
-          title={entries.some((e) => !e.date) ? 'Pick a date for every event' : undefined}
-          onClick={() => onConfirm(entries)}
+          disabled={items.length === 0 || incomplete}
+          title={incomplete ? 'Every event needs a date, start and end' : undefined}
+          onClick={confirm}
         >
           Confirm Import
         </button>

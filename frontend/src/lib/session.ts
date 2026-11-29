@@ -1,3 +1,6 @@
+import { GRID_SETTINGS_KEY } from '../hooks/useGridSettings'
+import { SCHEDULE_TITLE_KEY } from '../hooks/useScheduleTitle'
+
 // Client-side session until real authentication exists.
 export interface Session {
   name: string
@@ -36,9 +39,15 @@ export function startGoogleSession(name: string, email?: string): Session {
   return session
 }
 
+/**
+ * Forget the signed-in user in this browser, including their cached schedule title and grid settings,
+ * so the next person on a shared computer doesn't see them. Their copy stays saved on the server.
+ */
 export function clearSession() {
   try {
     localStorage.removeItem(STORAGE_KEY)
+    localStorage.removeItem(GRID_SETTINGS_KEY)
+    localStorage.removeItem(SCHEDULE_TITLE_KEY)
   } catch {
     // storage unavailable
   }

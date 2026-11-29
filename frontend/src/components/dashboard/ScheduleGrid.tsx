@@ -135,7 +135,7 @@ function ScheduleGrid({
   title,
   onRenameTitle,
 }: ScheduleGridProps) {
-  const days = visibleDays(settings.weekStart, items)
+  const days = visibleDays(settings.weekStart, items, settings.showWeekends)
   const gridStart = settings.startHour * 60
   const gridEnd = settings.endHour * 60
   const rows: number[] = []

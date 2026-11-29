@@ -85,6 +85,11 @@
   gap: 8px;
 }
 
+/* One date per meeting day, each the first date that class happens. */
+.gcal-dates {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
 .gcal-fields label {
   display: flex;
   flex-direction: column;

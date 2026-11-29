@@ -18,6 +18,10 @@ const INTERVALS: [GridSettings['interval'], string][] = [
   [60, '1 hr'],
 ]
 const WEEK_STARTS: WeekStart[] = ['Mon', 'Sun', 'Sat']
+const WEEKEND_OPTIONS: [boolean, string][] = [
+  [false, 'Auto'],
+  [true, 'Show'],
+]
 
 function GridSettingsModal({ settings, itemRange, onClose, onSave }: GridSettingsModalProps) {
   const [draft, setDraft] = useState(settings)
@@ -87,6 +91,26 @@ function GridSettingsModal({ settings, itemRange, onClose, onSave }: GridSetting
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="field">
+          <span className="field-label">Weekends</span>
+          <div className="segmented">
+            {WEEKEND_OPTIONS.map(([value, text]) => (
+              <button
+                key={text}
+                type="button"
+                className={`chip${draft.showWeekends === value ? ' selected' : ''}`}
+                aria-pressed={draft.showWeekends === value}
+                onClick={() => setDraft({ ...draft, showWeekends: value })}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {!draft.showWeekends && (
+            <p className="grid-settings-hint">Saturday and Sunday appear only when a class meets on them.</p>
+          )}
         </div>
       </div>
 

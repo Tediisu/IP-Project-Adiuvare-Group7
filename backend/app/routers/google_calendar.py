@@ -150,6 +150,8 @@ def google_callback(code: str, state: str, request: Request):
 
     redirect = RedirectResponse(f"{FRONTEND_URL}/dashboard?google=connected", status_code=302)
     auth.set_session_cookie(redirect, session_token)
+    # The guest's data now belongs to the account; a later guest in this browser gets a new id.
+    redirect.delete_cookie(auth.GUEST_COOKIE)
     return redirect
 
 
@@ -165,6 +167,8 @@ def google_status(adiuvare_session: str | None = Cookie(default=None)):
 def google_logout(response: Response, adiuvare_session: str | None = Cookie(default=None)):
     auth.delete_session(adiuvare_session)
     response.delete_cookie(auth.SESSION_COOKIE)
+    # Start the next person on this browser as a brand-new guest, not as an earlier one.
+    response.delete_cookie(auth.GUEST_COOKIE)
     return {"authenticated": False}
 
 

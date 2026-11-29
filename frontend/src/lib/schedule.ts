@@ -32,8 +32,16 @@ export function orderedDays(weekStart: WeekStart): Day[] {
   return [...DAYS.slice(start), ...DAYS.slice(0, start)]
 }
 
-/** Grid columns: Monday–Friday, plus Saturday or Sunday only when an item meets on that day. */
-export function visibleDays(weekStart: WeekStart, items: { days: readonly Day[] }[]): Day[] {
+/**
+ * Grid columns: Monday–Friday, plus Saturday and Sunday when `showWeekends` is on. When it's off,
+ * a weekend day still appears if an item meets on it.
+ */
+export function visibleDays(
+  weekStart: WeekStart,
+  items: { days: readonly Day[] }[],
+  showWeekends = false,
+): Day[] {
+  if (showWeekends) return orderedDays(weekStart)
   const used = new Set(items.flatMap((item) => item.days))
   return orderedDays(weekStart).filter((day) => !WEEKEND.includes(day) || used.has(day))
 }
@@ -62,6 +70,16 @@ export function formatMinutes(minutes: number): string {
 
 export function formatTime(time: string): string {
   return formatMinutes(toMinutes(time))
+}
+
+/** The next date falling on `day`, counting `from` itself, as local "YYYY-MM-DD" for a date input. */
+export function nextDateFor(day: Day, from = new Date()): string {
+  // Date#getDay counts from Sunday (0); DAYS starts on Monday.
+  const weekday = (DAYS.indexOf(day) + 1) % 7
+  const date = new Date(from.getFullYear(), from.getMonth(), from.getDate())
+  date.setDate(date.getDate() + ((weekday - date.getDay() + 7) % 7))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 /** Sort days into Mon–Sun order. */

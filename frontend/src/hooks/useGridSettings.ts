@@ -10,6 +10,8 @@ export interface GridSettings {
   /** minutes per row */
   interval: 15 | 30 | 60
   weekStart: WeekStart
+  /** Always show Saturday and Sunday; otherwise each appears only when a class meets that day. */
+  showWeekends: boolean
 }
 
 export const DEFAULT_GRID_SETTINGS: GridSettings = {
@@ -17,9 +19,11 @@ export const DEFAULT_GRID_SETTINGS: GridSettings = {
   endHour: 20,
   interval: 30,
   weekStart: 'Mon',
+  showWeekends: false,
 }
 
-const STORAGE_KEY = 'gridSettings'
+export const GRID_SETTINGS_KEY = 'gridSettings'
+const STORAGE_KEY = GRID_SETTINGS_KEY
 
 /** Whole hours the items span: earliest start rounded down, latest end rounded up. */
 export function itemHourRange(items: ScheduleItem[]): { start: number; end: number } | null {
@@ -55,6 +59,8 @@ export function parseGridSettings(raw: unknown): GridSettings {
       value.weekStart === 'Mon' || value.weekStart === 'Sun' || value.weekStart === 'Sat'
         ? value.weekStart
         : DEFAULT_GRID_SETTINGS.weekStart,
+    showWeekends:
+      typeof value.showWeekends === 'boolean' ? value.showWeekends : DEFAULT_GRID_SETTINGS.showWeekends,
   }
 }
 
