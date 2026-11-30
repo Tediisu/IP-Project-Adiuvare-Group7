@@ -34,6 +34,13 @@ CREATE TABLE IF NOT EXISTS schedules (
 );
 CREATE INDEX IF NOT EXISTS schedules_user ON schedules(user_id);
 
+-- Guest ids the server issued (after a Turnstile check), stored hashed like sessions. A guest cookie
+-- that isn't listed here is refused, so scripts can't invent guest ids to fill the database.
+CREATE TABLE IF NOT EXISTS guests (
+    id          TEXT PRIMARY KEY,          -- sha256 of the guest cookie value
+    created_at  REAL NOT NULL
+);
+
 -- owner is "schedule:<schedule id>" for a signed-in user's schedule, "user:<google id>" for
 -- account-wide settings (and, before schedules existed, a user's only schedule), or
 -- "guest:<cookie id>" for guests.

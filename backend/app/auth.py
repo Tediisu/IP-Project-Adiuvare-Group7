@@ -6,7 +6,7 @@ import re
 import secrets
 import time
 
-from fastapi import Request, Response
+from fastapi import HTTPException, Request, Response, status
 
 from app.db import connect
 
@@ -98,6 +98,7 @@ def discard_guest_data(guest_id: str | None) -> None:
     with connect() as conn:
         conn.execute("DELETE FROM items WHERE owner = ?", (guest,))
         conn.execute("DELETE FROM app_state WHERE owner = ?", (guest,))
+        conn.execute("DELETE FROM guests WHERE id = ?", (_hash(guest_id),))
 
 
 def set_session_cookie(response: Response, token: str) -> None:
@@ -176,16 +177,45 @@ def get_owner(request: Request, response: Response) -> str:
 
 
 def _guest_owner(request: Request, response: Response) -> str:
+    """The guest's owner id, when their cookie holds an id the server issued; 401 otherwise.
 
+    Guest ids are only issued by start_guest (after a Turnstile check), so a request with no cookie or
+    a made-up one is turned away instead of quietly getting a new guest, which would let a script fill
+    the database by never sending cookies.
+    """
+    guest_id = request.cookies.get(GUEST_COOKIE)
+    if not guest_id or not _GUEST_ID.match(guest_id) or not _is_registered_guest(guest_id):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GUEST_REQUIRED)
+    return f"guest:{guest_id}"
+
+
+# The frontend checks for this message to send a guest back to verify again.
+GUEST_REQUIRED = "Sign in or continue as a guest to use Adiuvare."
+
+
+def _is_registered_guest(guest_id: str) -> bool:
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM guests WHERE id = ?", (_hash(guest_id),)).fetchone() is not None
+
+
+def start_guest(request: Request, response: Response) -> None:
+    """Issue (or keep) this browser's guest id. Call only after a Turnstile check has passed.
+
+    A browser that already has a well-formed guest cookie keeps it, so someone who was a guest before
+    guest ids had to be issued keeps the schedule saved under it.
+    """
     guest_id = request.cookies.get(GUEST_COOKIE)
     if not guest_id or not _GUEST_ID.match(guest_id):
         guest_id = secrets.token_urlsafe(32)
-        response.set_cookie(
-            key=GUEST_COOKIE,
-            value=guest_id,
-            httponly=True,
-            samesite="lax",
-            max_age=GUEST_MAX_AGE,
-            secure=COOKIE_SECURE,
+    with connect() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO guests (id, created_at) VALUES (?, ?)", (_hash(guest_id), time.time())
         )
-    return f"guest:{guest_id}"
+    response.set_cookie(
+        key=GUEST_COOKIE,
+        value=guest_id,
+        httponly=True,
+        samesite="lax",
+        max_age=GUEST_MAX_AGE,
+        secure=COOKIE_SECURE,
+    )

@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.db import init_db
-from app.routers import google_calendar, health, items, schedules, state
+from app.routers import google_calendar, health, items, schedule_import, schedules, state
 
 
 @asynccontextmanager
@@ -47,4 +47,5 @@ app.include_router(health.router, prefix="/api")
 app.include_router(items.router, prefix="/api")
 app.include_router(state.router, prefix="/api")
 app.include_router(schedules.router, prefix="/api")
+app.include_router(schedule_import.router, prefix="/api")
 app.include_router(google_calendar.router, prefix="/api")

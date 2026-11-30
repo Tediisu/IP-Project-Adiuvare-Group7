@@ -27,6 +27,7 @@ the app was reviewed against and how each one is handled.
 | **No size limits:** unlimited text, items and imports could be used to fill the database | Instructor and location are limited to 200 characters, days and types can't repeat, a schedule holds up to 200 items, and a Google Calendar import holds up to 100 entries | Each limit is enforced (422 or 409) |
 | **Leaky error messages:** Google's raw error replies, which can include account details, were passed back to the browser | Errors now show a short message without Google's reply | — |
 | **Guest data leaking into accounts:** a guest's schedule was copied into the Google account they signed in to | Guest data is no longer moved into the account; it is deleted when the guest signs in | Guest items and settings are removed; the account's own data is untouched |
+| **Bots creating guests and sign-ins:** the server quietly made a new guest for any request without a cookie, so a script could create unlimited guests and fill the database | **Cloudflare Turnstile** checks that a person is starting a guest session or signing in with Google. Guest ids are only issued after the check passes and are stored (hashed) on the server; requests with a missing or made-up guest id are refused | Without a token, or with one Cloudflare rejects: refused (403), and Google sign-in is sent back with a message. Made-up guest ids: refused (401). Tested against Cloudflare's own test keys |
 
 These fixes were tested with automated requests against a throwaway database. The frontend's
 dependencies were checked with `npm audit` (0 known vulnerabilities).
@@ -52,7 +53,10 @@ The current setup is meant for local development. Before putting the app on the 
 - **Use HTTPS.** Set `FRONTEND_URL` to an `https://` address so cookies are marked `Secure`.
 - **Add security headers**, such as `Content-Security-Policy`, `X-Content-Type-Options` and
   `Strict-Transport-Security`, in the web server or as backend middleware.
-- **Add rate limiting.** Anyone can still create unlimited guest sessions and send many requests.
+- **Set the Turnstile keys.** Without `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` the bot check is
+  off, and anyone can create guest sessions with a script.
+- **Add rate limiting.** Turnstile stops scripts from starting sessions, but someone with a valid
+  session can still send many requests.
 - **Protect stored Google tokens.** Google access and refresh tokens are stored unencrypted in the
   database. Keep the database file private, or encrypt the tokens.
 - **Hide the API docs.** FastAPI's interactive docs are available at `/docs`; disable them in

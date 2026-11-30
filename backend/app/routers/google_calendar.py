@@ -7,11 +7,11 @@ import urllib.request
 import urllib.error
 from datetime import datetime
 
-from fastapi import APIRouter, Cookie, HTTPException, Request, Response
+from fastapi import APIRouter, Cookie, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
-from app import auth
+from app import auth, turnstile
 
 
 router = APIRouter(tags=["google"])
@@ -97,9 +97,32 @@ def _refresh_access_token(session: dict) -> str:
     return access_token
 
 
+class GuestStart(BaseModel):
+    token: str | None = Field(default=None, max_length=2048)
+
+
+@router.get("/auth/turnstile")
+def turnstile_config():
+    """The public site key for the Turnstile widget, or null when the check is turned off."""
+    return {"site_key": turnstile.SITE_KEY if turnstile.enabled() else None}
+
+
+@router.post("/auth/guest")
+def start_guest(payload: GuestStart, request: Request, response: Response):
+    """Start (or resume) a guest session, once Turnstile confirms a person is asking."""
+    if not turnstile.verify(payload.token):
+        raise HTTPException(status_code=403, detail="Verification failed. Please try again.")
+    auth.start_guest(request, response)
+    return {"guest": True}
+
+
 @router.get("/auth/google/login")
-def google_login():
+def google_login(turnstile_token: str | None = Query(default=None, alias="turnstile", max_length=2048)):
     _configured()
+    # The browser arrives here by navigating, so a failed check sends it back with a message rather
+    # than showing a bare error page.
+    if not turnstile.verify(turnstile_token):
+        return RedirectResponse(f"{FRONTEND_URL}/?signin=verify-failed", status_code=302)
     now = time.time()
     # Forget sign-ins that were never finished, so repeated login requests can't fill the server's memory.
     for stale in [s for s, expires in _states.items() if expires < now]:

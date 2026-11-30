@@ -115,3 +115,20 @@
     white-space: normal;
   }
 }
+
+.turnstile-widget {
+  width: 100%;
+  min-height: 65px;
+}
+
+.auth-modal-options button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.auth-modal-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}

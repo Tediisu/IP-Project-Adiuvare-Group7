@@ -26,6 +26,8 @@ import { useScheduleTitle } from '../hooks/useScheduleTitle'
 import { useSyncedState } from '../hooks/useSyncedState'
 import { useTheme } from '../hooks/useTheme'
 import { type Day, describeOverlap, findConflicts } from '../lib/schedule'
+import { ApiError } from '../api/client'
+import { createSchedule, listSchedules } from '../api/schedules'
 import SchedulesModal from '../components/dashboard/SchedulesModal'
 import {
   clearScheduleCache,
@@ -48,6 +50,7 @@ type Dialog =
   | { kind: 'gcal' }
   | { kind: 'account' }
   | { kind: 'schedules' }
+  | { kind: 'full'; action: 'new' | 'import'; max: number }
 
 function DashboardPage() {
   const [session, setSession] = useState(getSession)
@@ -73,7 +76,16 @@ function DashboardPage() {
   useEffect(() => {
     listItems()
       .then(setItems)
-      .catch((err: Error) => setError(err.message))
+      .catch((err: Error) => {
+        if (err instanceof ApiError && err.status === 401) {
+          // No verified guest session or sign-in on the server (e.g. a guest from before guest
+          // sessions needed the security check): start again from the landing page.
+          clearSession()
+          navigate('/?signin=expired', { replace: true })
+          return
+        }
+        setError(err.message)
+      })
     fetch('/api/auth/google/status')
       .then((response) => response.json())
       .then((status: { authenticated: boolean; name?: string; email?: string }) => {
@@ -87,7 +99,8 @@ function DashboardPage() {
       })
       .catch(() => undefined)
       .finally(() => setAuthChecked(true))
-  }, [])
+    // `navigate` keeps the same identity, so this still runs once, on load.
+  }, [navigate])
 
 
   // On a new device there is no local session yet, so wait for the server before deciding.
@@ -114,14 +127,49 @@ function DashboardPage() {
   }
 
   /** Save the open schedule, have the server switch to another (or a new) one, then load it fresh. */
-  async function switchSchedule(change: () => Promise<unknown>) {
+  async function switchSchedule(change: () => Promise<unknown>, fill?: () => Promise<void>) {
     await saveNow()
-    // Errors propagate so the schedules dialog can show them; the open schedule stays as it was.
+    // Errors propagate so the dialog can show them; the open schedule stays as it was.
     await change()
     // From here the server saves into the newly opened schedule, so nothing from this one may follow it.
     discardPending()
     clearScheduleCache()
-    window.location.reload()
+    try {
+      // e.g. imported classes, which now go into the newly opened schedule
+      await fill?.()
+    } finally {
+      // Load the new schedule even if filling it stopped partway, since the server already switched to it.
+      window.location.reload()
+    }
+  }
+
+  /** Whether a signed-in user has a free schedule slot; shows the "slots full" notice when not. */
+  async function hasFreeSlot(action: 'new' | 'import'): Promise<boolean> {
+    try {
+      const { schedules, max } = await listSchedules()
+      if (schedules.length < max) return true
+      setDialog({ kind: 'full', action, max })
+      return false
+    } catch (err) {
+      setError((err as Error).message)
+      return false
+    }
+  }
+
+  async function handleNew() {
+    // Guests have a single schedule, so "New" clears it (after confirming).
+    if (session?.guest) return setDialog({ kind: 'new' })
+    if (!(await hasFreeSlot('new'))) return
+    try {
+      await switchSchedule(createSchedule)
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  async function handleOpenImport() {
+    // Signed-in imports go into a new slot, so check there is one before the image is read.
+    if (session?.guest || (await hasFreeSlot('import'))) setDialog({ kind: 'import' })
   }
 
   async function run(action: () => Promise<void>) {
@@ -209,7 +257,7 @@ function DashboardPage() {
             Delete
           </button>
           <hr />
-          <button type="button" className="sidebar-btn" onClick={() => setDialog({ kind: 'import' })}>
+          <button type="button" className="sidebar-btn" onClick={handleOpenImport}>
             Import
           </button>
           <button type="button" className="sidebar-btn" onClick={handleSaveAs}>
@@ -218,7 +266,7 @@ function DashboardPage() {
           <button type="button" className="sidebar-btn" onClick={() => window.print()}>
             Print
           </button>
-          <button type="button" className="sidebar-btn" onClick={() => setDialog({ kind: 'new' })}>
+          <button type="button" className="sidebar-btn" onClick={handleNew}>
             New
           </button>
           {!session.guest && (
@@ -316,11 +364,39 @@ function DashboardPage() {
       )}
       {dialog?.kind === 'import' && (
         <ImportImageModal
+          signedIn={!session.guest}
+          usedColors={items.map((i) => i.color)}
           onClose={close}
-          onFile={() => {
-            // TODO: send the image to the backend for schedule extraction once that endpoint exists.
+          intoNewSchedule={!session.guest}
+          onImport={async (inputs) => {
+            if (!session.guest) {
+              // Signed in: the classes become a new schedule slot, which then opens.
+              await switchSchedule(createSchedule, async () => {
+                for (const input of inputs) await createItem(input)
+              })
+              return
+            }
+            // Guests have one schedule: add to it, one at a time, so whatever was added before an
+            // error (e.g. the item limit) stays on the grid.
+            for (const input of inputs) {
+              const created = await createItem(input)
+              setItems((prev) => [...prev, created])
+            }
             close()
           }}
+        />
+      )}
+      {dialog?.kind === 'full' && (
+        <ConfirmModal
+          title="All Schedule Slots Are Full"
+          message={`You already have ${dialog.max} saved schedules. Delete one in Schedules to make room${
+            dialog.action === 'import' ? ' for the imported schedule' : ' for a new one'
+          }.`}
+          confirmLabel="Open Schedules"
+          tone="primary"
+          cancelLabel="Close"
+          onConfirm={() => setDialog({ kind: 'schedules' })}
+          onClose={close}
         />
       )}
       {dialog?.kind === 'new' && (

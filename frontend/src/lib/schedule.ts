@@ -14,6 +14,14 @@ export const COLOR_TAGS = [
   '#e67e22',
 ] as const
 
+/** A random color tag, chosen from those not in `usedColors` while any are left. */
+export function randomColor(usedColors: Iterable<string>): string {
+  const used = new Set([...usedColors].map((c) => c.toLowerCase()))
+  const unused = COLOR_TAGS.filter((c) => !used.has(c))
+  const pool = unused.length > 0 ? unused : COLOR_TAGS
+  return pool[Math.floor(Math.random() * pool.length)]
+}
+
 export const DAY_NAMES: Record<Day, string> = {
   Mon: 'Monday',
   Tue: 'Tuesday',

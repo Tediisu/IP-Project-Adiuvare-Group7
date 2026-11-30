@@ -9,6 +9,7 @@ import {
   describeOverlap,
   findOverlap,
   fromMinutes,
+  randomColor,
   sortDays,
   toMinutes,
 } from '../../lib/schedule'
@@ -54,19 +55,11 @@ function fromParts({ hour, minute, pm }: TimeParts): number | null {
   return ((h % 12) + (pm ? 12 : 0)) * 60 + m
 }
 
-/** A random color tag, chosen from those no other item uses yet while any are left. */
-function randomColor(otherItems: ScheduleItem[]): string {
-  const used = new Set(otherItems.map((i) => i.color.toLowerCase()))
-  const unused = COLOR_TAGS.filter((c) => !used.has(c))
-  const pool = unused.length > 0 ? unused : COLOR_TAGS
-  return pool[Math.floor(Math.random() * pool.length)]
-}
-
 function ItemFormModal({ item, preset, onClose, onSubmit, onDelete, otherItems }: ItemFormModalProps) {
   const defaultStart = preset?.start ?? 9 * 60
   const [title, setTitle] = useState(item?.title ?? '')
   // A new item starts on a random color, so items stand apart unless the user picks one themselves.
-  const [color, setColor] = useState<string>(() => item?.color ?? randomColor(otherItems))
+  const [color, setColor] = useState<string>(() => item?.color ?? randomColor(otherItems.map((i) => i.color)))
   const [days, setDays] = useState<Day[]>(item?.days ?? (preset ? [preset.day] : []))
   const [start, setStart] = useState(toParts(item ? toMinutes(item.start_time) : defaultStart))
   const [end, setEnd] = useState(

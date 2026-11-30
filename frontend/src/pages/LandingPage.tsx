@@ -8,8 +8,16 @@ import { useTheme } from '../hooks/useTheme'
 import { clearSession, getSession, startGoogleSession, startGuestSession } from '../lib/session'
 import './LandingPage.css'
 
+/** Why the visitor was sent back here, from the ?signin= query, worded for them. */
+const SIGNIN_NOTICES: Record<string, string> = {
+  'verify-failed': "We couldn't confirm you're human. Please try signing in again.",
+  expired: 'Please sign in or continue as a guest again.',
+}
+
 function LandingPage() {
-  const [authOpen, setAuthOpen] = useState(false)
+  const [notice] = useState(() => SIGNIN_NOTICES[new URLSearchParams(window.location.search).get('signin') ?? ''])
+  // Reopen the sign-in window straight away when there's a notice to act on.
+  const [authOpen, setAuthOpen] = useState(() => notice !== undefined)
   // Signed in with Google: start from this browser's saved session, then confirm it with the server.
   const [signedIn, setSignedIn] = useState(() => getSession()?.guest === false)
   const { toggleTheme } = useTheme()
@@ -64,6 +72,11 @@ function LandingPage() {
       </header>
 
       <main className="landing-main">
+        {notice && (
+          <p className="landing-notice" role="status">
+            {notice}
+          </p>
+        )}
         <div className="landing-hero">
           <h1>
             welcome to
