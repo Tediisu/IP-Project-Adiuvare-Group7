@@ -3,9 +3,9 @@ import type { ScheduleItem } from '../api/items'
 import { toMinutes, type WeekStart } from '../lib/schedule'
 
 export interface GridSettings {
-  /** 0–12 */
+  /** 0–11 (12 AM–11 AM) */
   startHour: number
-  /** 13–24 */
+  /** 12–24 (12 PM noon–12 AM midnight) */
   endHour: number
   /** minutes per row */
   interval: 15 | 30 | 60
@@ -16,7 +16,7 @@ export interface GridSettings {
 
 export const DEFAULT_GRID_SETTINGS: GridSettings = {
   startHour: 7,
-  endHour: 24,
+  endHour: 12,
   interval: 30,
   weekStart: 'Mon',
   showWeekends: false,
@@ -49,8 +49,8 @@ export function parseGridSettings(raw: unknown): GridSettings {
   const isHour = (h: unknown, min: number, max: number): h is number =>
     typeof h === 'number' && Number.isInteger(h) && h >= min && h <= max
   return {
-    startHour: isHour(value.startHour, 0, 12) ? value.startHour : DEFAULT_GRID_SETTINGS.startHour,
-    endHour: isHour(value.endHour, 13, 24) ? value.endHour : DEFAULT_GRID_SETTINGS.endHour,
+    startHour: isHour(value.startHour, 0, 11) ? value.startHour : DEFAULT_GRID_SETTINGS.startHour,
+    endHour: isHour(value.endHour, 12, 24) ? value.endHour : DEFAULT_GRID_SETTINGS.endHour,
     interval:
       value.interval === 15 || value.interval === 30 || value.interval === 60
         ? value.interval

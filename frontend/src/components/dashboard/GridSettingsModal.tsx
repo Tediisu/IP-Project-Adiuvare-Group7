@@ -39,17 +39,17 @@ function GridSettingsModal({ settings, itemRange, onClose, onSave }: GridSetting
         <RangeField
           label={`Start Hour (${formatMinutes(draft.startHour * 60)})`}
           min={0}
-          max={12}
+          max={11}
           value={draft.startHour}
-          ticks={['12 AM', '6 AM', '12 PM']}
+          ticks={['12 AM', '6 AM', '11 AM']}
           onChange={(startHour) => setDraft({ ...draft, startHour })}
         />
         <RangeField
           label={`End Hour (${formatMinutes(draft.endHour * 60)})`}
-          min={13}
+          min={12}
           max={24}
           value={draft.endHour}
-          ticks={['1 PM', '6 PM', '12 AM']}
+          ticks={['12 PM', '6 PM', '12 AM']}
           onChange={(endHour) => setDraft({ ...draft, endHour })}
         />
         {stretched && itemRange && (
