@@ -11,7 +11,7 @@ from fastapi import APIRouter, Cookie, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
-from app import auth, turnstile
+from app import auth, config, turnstile
 from app.db import connect
 
 
@@ -19,11 +19,8 @@ router = APIRouter(tags=["google"])
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
-GOOGLE_REDIRECT_URI = os.getenv(
-    "GOOGLE_REDIRECT_URI",
-    "http://localhost:8000/api/auth/google/callback",
-)
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+GOOGLE_REDIRECT_URI = config.GOOGLE_REDIRECT_URI
+FRONTEND_URL = config.FRONTEND_URL
 
 # Sign-ins in progress are kept (hashed) in the oauth_states table rather than in memory, because on
 # Vercel the start of a sign-in and Google's callback can reach different copies of the app.

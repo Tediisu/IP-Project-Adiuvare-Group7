@@ -8,13 +8,14 @@ import time
 
 from fastapi import HTTPException, Request, Response, status
 
+from app import config
 from app.db import connect
 
 SESSION_COOKIE = "adiuvare_session"
 GUEST_COOKIE = "adiuvare_guest"
 SESSION_MAX_AGE = 60 * 60 * 24 * 30  # 30 days
 GUEST_MAX_AGE = 60 * 60 * 24 * 365
-COOKIE_SECURE = os.getenv("FRONTEND_URL", "http://localhost:5173").startswith("https://")
+COOKIE_SECURE = config.COOKIE_SECURE
 
 _GUEST_ID = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
 

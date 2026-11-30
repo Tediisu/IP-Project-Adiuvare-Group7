@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app import config
 from app.db import init_db
 from app.routers import google_calendar, health, items, schedule_import, schedules, state
 
@@ -17,7 +18,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Scheduling Planner API", lifespan=lifespan)
 
-ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if origin.strip()]
+ALLOWED_ORIGINS = config.ALLOWED_ORIGINS
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
