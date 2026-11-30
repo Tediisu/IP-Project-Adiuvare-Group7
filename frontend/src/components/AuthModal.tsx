@@ -97,7 +97,15 @@ function AuthModal({ onClose, onGuest }: AuthModalProps) {
       )}
 
       <p className="auth-modal-legal">
-        By continuing, you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>
+        {/* New tabs, so reading them doesn't close this window or lose the security check. */}
+        By continuing, you agree to our{' '}
+        <a href="/terms" target="_blank" rel="noopener">
+          Terms
+        </a>{' '}
+        and{' '}
+        <a href="/privacy" target="_blank" rel="noopener">
+          Privacy Policy
+        </a>
       </p>
     </Modal>
   )

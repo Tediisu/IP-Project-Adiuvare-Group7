@@ -98,3 +98,11 @@
   line-height: 20px;
   text-align: center;
 }
+
+.landing-footer a {
+  color: var(--muted);
+}
+
+.landing-footer a:hover {
+  color: var(--text);
+}

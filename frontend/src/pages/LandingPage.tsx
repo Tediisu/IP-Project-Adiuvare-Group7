@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import arrowRightIcon from '../assets/icons/arrow-right.svg'
 import calendarIcon from '../assets/icons/calendar.svg'
 import moonIcon from '../assets/icons/moon.svg'
@@ -100,7 +100,10 @@ function LandingPage() {
         </div>
       </main>
 
-      <footer className="landing-footer">© 2026 Adiuvare · Your data stays yours, always.</footer>
+      <footer className="landing-footer">
+        © 2026 Adiuvare · Your data stays yours, always. · <Link to="/terms">Terms</Link> ·{' '}
+        <Link to="/privacy">Privacy</Link>
+      </footer>
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onGuest={continueAsGuest} />}
     </div>
