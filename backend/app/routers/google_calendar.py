@@ -26,33 +26,42 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 # Short-lived OAuth state values; sessions themselves are stored in the database (app.auth).
 _states: dict[str, float] = {}
+STATE_COOKIE = "adiuvare_oauth_state"
+STATE_MAX_AGE = 600
+MAX_PENDING_LOGINS = 10_000
 
 
 class CalendarEntry(BaseModel):
     title: str = Field(min_length=1, max_length=200)
-    date: str
-    start: str
-    end: str
+    date: str = Field(max_length=10)
+    start: str = Field(max_length=5)
+    end: str = Field(max_length=5)
     repeatWeekly: bool = False
-    timeZone: str | None = None
+    timeZone: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_+\-/]+$")
 
 
 class CalendarImport(BaseModel):
-    entries: list[CalendarEntry] = Field(min_length=1)
+    entries: list[CalendarEntry] = Field(min_length=1, max_length=100)
+
+
+def _open_json(request: urllib.request.Request) -> dict:
+    """Google's JSON reply; any failure becomes a 502 that doesn't echo Google's error details."""
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            return json.loads(response.read().decode())
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        raise HTTPException(status_code=502, detail="Could not reach Google. Please try again.")
 
 
 def _post_form(url: str, data: dict[str, str]) -> dict:
     body = urllib.parse.urlencode(data).encode()
     request = urllib.request.Request(url, data=body, method="POST")
     request.add_header("Content-Type", "application/x-www-form-urlencoded")
-    with urllib.request.urlopen(request, timeout=15) as response:
-        return json.loads(response.read().decode())
+    return _open_json(request)
 
 
 def _get_json(url: str, access_token: str) -> dict:
-    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {access_token}"})
-    with urllib.request.urlopen(request, timeout=15) as response:
-        return json.loads(response.read().decode())
+    return _open_json(urllib.request.Request(url, headers={"Authorization": f"Bearer {access_token}"}))
 
 
 def _configured() -> bool:
@@ -91,8 +100,14 @@ def _refresh_access_token(session: dict) -> str:
 @router.get("/auth/google/login")
 def google_login():
     _configured()
+    now = time.time()
+    # Forget sign-ins that were never finished, so repeated login requests can't fill the server's memory.
+    for stale in [s for s, expires in _states.items() if expires < now]:
+        del _states[stale]
+    if len(_states) >= MAX_PENDING_LOGINS:
+        raise HTTPException(status_code=503, detail="Too many sign-ins in progress. Try again in a few minutes.")
     state = secrets.token_urlsafe(32)
-    _states[state] = time.time() + 600
+    _states[state] = now + STATE_MAX_AGE
     query = urllib.parse.urlencode(
         {
             "client_id": GOOGLE_CLIENT_ID,
@@ -104,15 +119,28 @@ def google_login():
             "state": state,
         }
     )
-    return RedirectResponse(f"https://accounts.google.com/o/oauth2/v2/auth?{query}")
+    redirect = RedirectResponse(f"https://accounts.google.com/o/oauth2/v2/auth?{query}")
+    # The same state also goes in a cookie, so the callback only completes in the browser that started
+    # the sign-in. Otherwise an attacker could send someone a link that finishes the attacker's own
+    # sign-in, quietly logging them in to the attacker's account (login CSRF).
+    redirect.set_cookie(
+        key=STATE_COOKIE,
+        value=state,
+        httponly=True,
+        samesite="lax",
+        max_age=STATE_MAX_AGE,
+        secure=auth.COOKIE_SECURE,
+    )
+    return redirect
 
 
 @router.get("/auth/google/callback")
 def google_callback(code: str, state: str, request: Request):
     _configured()
     expires_at = _states.pop(state, 0)
-    if expires_at < time.time():
-        raise HTTPException(status_code=400, detail="Invalid or expired Google OAuth state.")
+    browser_state = request.cookies.get(STATE_COOKIE) or ""
+    if expires_at < time.time() or not secrets.compare_digest(browser_state, state):
+        raise HTTPException(status_code=400, detail="Invalid or expired Google sign-in. Please try again.")
 
     token_data = _post_form(
         "https://oauth2.googleapis.com/token",
@@ -150,6 +178,7 @@ def google_callback(code: str, state: str, request: Request):
 
     redirect = RedirectResponse(f"{FRONTEND_URL}/dashboard?google=connected", status_code=302)
     auth.set_session_cookie(redirect, session_token)
+    redirect.delete_cookie(STATE_COOKIE)
     # A later guest in this browser gets a new id and an empty schedule.
     redirect.delete_cookie(auth.GUEST_COOKIE)
     return redirect
@@ -219,8 +248,10 @@ def import_google_calendar(
         try:
             with urllib.request.urlopen(request, timeout=15) as response:
                 created.append(json.loads(response.read().decode()))
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode()
-            raise HTTPException(status_code=502, detail=f"Google Calendar rejected an event: {detail}")
+        except urllib.error.HTTPError:
+            # Google's error body can include account details, so it isn't passed back to the browser.
+            raise HTTPException(status_code=502, detail=f"Google Calendar rejected the event \"{entry.title}\".")
+        except (urllib.error.URLError, TimeoutError):
+            raise HTTPException(status_code=502, detail="Could not reach Google Calendar. Please try again.")
 
     return {"created": len(created), "events": [event.get("htmlLink") for event in created]}

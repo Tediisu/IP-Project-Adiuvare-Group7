@@ -10,6 +10,9 @@ router = APIRouter(prefix="/items", tags=["items"])
 
 # Items are stored per owner (signed-in Google account or guest browser), see app.auth.get_owner.
 
+# Far more than a weekly timetable needs; stops one owner from filling the database.
+MAX_ITEMS = 200
+
 
 def _to_item(row) -> ScheduleItem:
     return ScheduleItem(id=row["id"], **json.loads(row["data"]))
@@ -29,6 +32,12 @@ def list_items(owner: str = Depends(get_owner)):
 @router.post("", response_model=ScheduleItem, status_code=status.HTTP_201_CREATED)
 def create_item(payload: ScheduleItemCreate, owner: str = Depends(get_owner)):
     with connect() as conn:
+        count = conn.execute("SELECT COUNT(*) FROM items WHERE owner = ?", (owner,)).fetchone()[0]
+        if count >= MAX_ITEMS:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"A schedule can hold up to {MAX_ITEMS} items.",
+            )
         cursor = conn.execute("INSERT INTO items (owner, data) VALUES (?, ?)", (owner, _serialize(payload)))
     return ScheduleItem(id=cursor.lastrowid, **payload.model_dump())
 
