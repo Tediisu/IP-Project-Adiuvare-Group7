@@ -1,1 +1,4 @@
 fastapi[standard]>=0.115
+# Postgres (Neon), used when DATABASE_URL is set, e.g. on Vercel. Local Docker uses SQLite.
+psycopg[binary]==3.3.9
+psycopg-pool==3.3.3

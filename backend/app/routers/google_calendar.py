@@ -12,6 +12,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from app import auth, turnstile
+from app.db import connect
 
 
 router = APIRouter(tags=["google"])
@@ -24,8 +25,8 @@ GOOGLE_REDIRECT_URI = os.getenv(
 )
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
-# Short-lived OAuth state values; sessions themselves are stored in the database (app.auth).
-_states: dict[str, float] = {}
+# Sign-ins in progress are kept (hashed) in the oauth_states table rather than in memory, because on
+# Vercel the start of a sign-in and Google's callback can reach different copies of the app.
 STATE_COOKIE = "adiuvare_oauth_state"
 STATE_MAX_AGE = 600
 MAX_PENDING_LOGINS = 10_000
@@ -124,13 +125,13 @@ def google_login(turnstile_token: str | None = Query(default=None, alias="turnst
     if not turnstile.verify(turnstile_token):
         return RedirectResponse(f"{FRONTEND_URL}/?signin=verify-failed", status_code=302)
     now = time.time()
-    # Forget sign-ins that were never finished, so repeated login requests can't fill the server's memory.
-    for stale in [s for s, expires in _states.items() if expires < now]:
-        del _states[stale]
-    if len(_states) >= MAX_PENDING_LOGINS:
-        raise HTTPException(status_code=503, detail="Too many sign-ins in progress. Try again in a few minutes.")
     state = secrets.token_urlsafe(32)
-    _states[state] = now + STATE_MAX_AGE
+    with connect() as conn:
+        # Forget sign-ins that were never finished, so repeated login requests can't fill the database.
+        conn.execute("DELETE FROM oauth_states WHERE expires_at < ?", (now,))
+        if conn.execute("SELECT COUNT(*) FROM oauth_states").fetchone()[0] >= MAX_PENDING_LOGINS:
+            raise HTTPException(status_code=503, detail="Too many sign-ins in progress. Try again in a few minutes.")
+        conn.execute("INSERT INTO oauth_states (id, expires_at) VALUES (?, ?)", (auth.hash_token(state), now + STATE_MAX_AGE))
     query = urllib.parse.urlencode(
         {
             "client_id": GOOGLE_CLIENT_ID,
@@ -160,7 +161,12 @@ def google_login(turnstile_token: str | None = Query(default=None, alias="turnst
 @router.get("/auth/google/callback")
 def google_callback(code: str, state: str, request: Request):
     _configured()
-    expires_at = _states.pop(state, 0)
+    with connect() as conn:
+        # Deleting while reading makes each state single-use, even if two copies of the app race.
+        row = conn.execute(
+            "DELETE FROM oauth_states WHERE id = ? RETURNING expires_at", (auth.hash_token(state),)
+        ).fetchone()
+    expires_at = row["expires_at"] if row else 0
     browser_state = request.cookies.get(STATE_COOKIE) or ""
     if expires_at < time.time() or not secrets.compare_digest(browser_state, state):
         raise HTTPException(status_code=400, detail="Invalid or expired Google sign-in. Please try again.")

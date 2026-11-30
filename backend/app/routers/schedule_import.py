@@ -17,12 +17,12 @@ import re
 import time
 import urllib.error
 import urllib.request
-from collections import defaultdict, deque
 
 from fastapi import APIRouter, Cookie, HTTPException, status
 from pydantic import BaseModel, Field, ValidationError
 
 from app import auth
+from app.db import connect
 from app.schemas import ScheduleItemBase
 
 router = APIRouter(prefix="/import", tags=["import"])
@@ -49,7 +49,6 @@ MAX_ITEMS = 50
 # free daily limit everyone shares.
 USER_LIMIT = 5
 USER_WINDOW = 60 * 60
-_recent: defaultdict[str, deque[float]] = defaultdict(deque)
 
 PROMPT = """You are reading an image of a student's class schedule. It may be a table, a list, \
 a registration form or a weekly timetable grid.
@@ -166,16 +165,17 @@ def _apply_row_labels(raw: dict) -> dict:
 
 
 def _check_user_limit(user_id: str) -> None:
+    # Kept in the database rather than in memory, so the limit holds across every copy of the app.
     now = time.time()
-    recent = _recent[user_id]
-    while recent and recent[0] < now - USER_WINDOW:
-        recent.popleft()
-    if len(recent) >= USER_LIMIT:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"You can import up to {USER_LIMIT} images an hour. Please try again later.",
-        )
-    recent.append(now)
+    with connect() as conn:
+        conn.execute("DELETE FROM import_log WHERE at < ?", (now - USER_WINDOW,))
+        recent = conn.execute("SELECT COUNT(*) FROM import_log WHERE user_id = ?", (user_id,)).fetchone()[0]
+        if recent >= USER_LIMIT:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"You can import up to {USER_LIMIT} images an hour. Please try again later.",
+            )
+        conn.execute("INSERT INTO import_log (user_id, at) VALUES (?, ?)", (user_id, now))
 
 
 def _ask_gemini(image: bytes, mime_type: str) -> list:

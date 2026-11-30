@@ -12,6 +12,8 @@ services:
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-http://localhost:8000/api/auth/google/callback}
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
+      # Optional: a Postgres URL (e.g. Neon) instead of the local SQLite file.
+      - DATABASE_URL=${DATABASE_URL:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_MODELS=${GEMINI_MODELS:-}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}

@@ -19,9 +19,12 @@ COOKIE_SECURE = os.getenv("FRONTEND_URL", "http://localhost:5173").startswith("h
 _GUEST_ID = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
 
 
-def _hash(token: str) -> str:
+def hash_token(token: str) -> str:
     # Only the hash is stored, so a leaked database does not hand out live session cookies.
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+_hash = hash_token
 
 
 def upsert_user(user_id: str, name: str, email: str | None) -> None:
@@ -143,8 +146,8 @@ def active_schedule_id(user_id: str) -> int:
             schedule_id = first["id"]
         else:
             schedule_id = conn.execute(
-                "INSERT INTO schedules (user_id, created_at) VALUES (?, ?)", (user_id, time.time())
-            ).lastrowid
+                "INSERT INTO schedules (user_id, created_at) VALUES (?, ?) RETURNING id", (user_id, time.time())
+            ).fetchone()["id"]
             legacy, owner = f"user:{user_id}", schedule_owner(schedule_id)
             conn.execute("UPDATE items SET owner = ? WHERE owner = ?", (owner, legacy))
             conn.execute("UPDATE app_state SET owner = ? WHERE owner = ?", (owner, legacy))
@@ -209,7 +212,7 @@ def start_guest(request: Request, response: Response) -> None:
         guest_id = secrets.token_urlsafe(32)
     with connect() as conn:
         conn.execute(
-            "INSERT OR IGNORE INTO guests (id, created_at) VALUES (?, ?)", (_hash(guest_id), time.time())
+            "INSERT INTO guests (id, created_at) VALUES (?, ?) ON CONFLICT (id) DO NOTHING", (_hash(guest_id), time.time())
         )
     response.set_cookie(
         key=GUEST_COOKIE,

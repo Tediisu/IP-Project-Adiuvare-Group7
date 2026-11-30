@@ -67,8 +67,8 @@ def create_schedule(adiuvare_session: str | None = Cookie(default=None)):
                 detail=f"You can save up to {auth.MAX_SCHEDULES} schedules.",
             )
         schedule_id = conn.execute(
-            "INSERT INTO schedules (user_id, created_at) VALUES (?, ?)", (user_id, time.time())
-        ).lastrowid
+            "INSERT INTO schedules (user_id, created_at) VALUES (?, ?) RETURNING id", (user_id, time.time())
+        ).fetchone()["id"]
         conn.execute(
             "INSERT INTO app_state (owner, data, updated_at) VALUES (?, ?, ?)",
             (auth.schedule_owner(schedule_id), json.dumps({"scheduleTitle": f"Schedule {count + 1}"}), time.time()),
@@ -100,8 +100,8 @@ def delete_schedules(payload: ScheduleDelete, adiuvare_session: str | None = Coo
             # Start the replacement here: a user with no schedules at all is treated as one from
             # before schedules existed, whose account-wide settings would be moved into it.
             schedule_id = conn.execute(
-                "INSERT INTO schedules (user_id, created_at) VALUES (?, ?)", (user_id, time.time())
-            ).lastrowid
+                "INSERT INTO schedules (user_id, created_at) VALUES (?, ?) RETURNING id", (user_id, time.time())
+            ).fetchone()["id"]
             conn.execute("UPDATE users SET active_schedule_id = ? WHERE id = ?", (schedule_id, user_id))
     return _list(user_id)
 

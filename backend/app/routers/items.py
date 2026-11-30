@@ -38,8 +38,10 @@ def create_item(payload: ScheduleItemCreate, owner: str = Depends(get_owner)):
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"A schedule can hold up to {MAX_ITEMS} items.",
             )
-        cursor = conn.execute("INSERT INTO items (owner, data) VALUES (?, ?)", (owner, _serialize(payload)))
-    return ScheduleItem(id=cursor.lastrowid, **payload.model_dump())
+        item_id = conn.execute(
+            "INSERT INTO items (owner, data) VALUES (?, ?) RETURNING id", (owner, _serialize(payload))
+        ).fetchone()["id"]
+    return ScheduleItem(id=item_id, **payload.model_dump())
 
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
