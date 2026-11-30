@@ -6,7 +6,7 @@ import './GridSettingsModal.css'
 
 interface GridSettingsModalProps {
   settings: GridSettings
-  /** Hours the saved items cover; the grid can't be narrowed past them. */
+  /** Hours the saved items cover; the grid shows at least these, whatever hours are chosen. */
   itemRange: { start: number; end: number } | null
   onClose: () => void
   onSave: (settings: GridSettings) => void
@@ -25,8 +25,8 @@ const WEEKEND_OPTIONS: [boolean, string][] = [
 
 function GridSettingsModal({ settings, itemRange, onClose, onSave }: GridSettingsModalProps) {
   const [draft, setDraft] = useState(settings)
-  const maxStart = itemRange ? Math.min(12, itemRange.start) : 12
-  const minEnd = itemRange ? Math.max(13, itemRange.end) : 13
+  // Only mention the classes when they actually stretch the grid past the chosen hours.
+  const stretched = itemRange !== null && (itemRange.start < draft.startHour || itemRange.end > draft.endHour)
 
   return (
     <Modal onClose={onClose} labelledBy="grid-settings-title" width={384} className="modal-compact">
@@ -42,7 +42,7 @@ function GridSettingsModal({ settings, itemRange, onClose, onSave }: GridSetting
           max={12}
           value={draft.startHour}
           ticks={['12 AM', '6 AM', '12 PM']}
-          onChange={(startHour) => setDraft({ ...draft, startHour: Math.min(startHour, maxStart) })}
+          onChange={(startHour) => setDraft({ ...draft, startHour })}
         />
         <RangeField
           label={`End Hour (${formatMinutes(draft.endHour * 60)})`}
@@ -50,12 +50,12 @@ function GridSettingsModal({ settings, itemRange, onClose, onSave }: GridSetting
           max={24}
           value={draft.endHour}
           ticks={['1 PM', '6 PM', '12 AM']}
-          onChange={(endHour) => setDraft({ ...draft, endHour: Math.max(endHour, minEnd) })}
+          onChange={(endHour) => setDraft({ ...draft, endHour })}
         />
-        {itemRange && (
+        {stretched && itemRange && (
           <p className="grid-settings-hint">
-            Your schedule runs {formatMinutes(itemRange.start * 60)} – {formatMinutes(itemRange.end * 60)}, so the
-            grid always covers at least those hours.
+            Your classes run {formatMinutes(itemRange.start * 60)} – {formatMinutes(itemRange.end * 60)}, so the grid
+            stretches to fit them and returns to these hours once they no longer need it.
           </p>
         )}
 

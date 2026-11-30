@@ -26,7 +26,15 @@ import { useScheduleTitle } from '../hooks/useScheduleTitle'
 import { useSyncedState } from '../hooks/useSyncedState'
 import { useTheme } from '../hooks/useTheme'
 import { type Day, describeOverlap, findConflicts } from '../lib/schedule'
-import { clearSession, getSession, initials, startGoogleSession, startGuestSession } from '../lib/session'
+import SchedulesModal from '../components/dashboard/SchedulesModal'
+import {
+  clearScheduleCache,
+  clearSession,
+  getSession,
+  initials,
+  startGoogleSession,
+  startGuestSession,
+} from '../lib/session'
 import './DashboardPage.css'
 
 type Dialog =
@@ -39,6 +47,7 @@ type Dialog =
   | { kind: 'deleteAll' }
   | { kind: 'gcal' }
   | { kind: 'account' }
+  | { kind: 'schedules' }
 
 function DashboardPage() {
   const [session, setSession] = useState(getSession)
@@ -53,9 +62,11 @@ function DashboardPage() {
   const navigate = useNavigate()
 
   // Save the dashboard's state on the server and restore it, so it follows the user to other devices.
-  const { saveNow } = useSyncedState({ gridSettings: settings, scheduleTitle, theme }, (saved: AppState) => {
-    if (saved.gridSettings) setSettings(parseGridSettings(saved.gridSettings))
-    if (typeof saved.scheduleTitle === 'string') renameSchedule(saved.scheduleTitle)
+  // The server's copy always wins: anything it lacks falls back to the default rather than the browser's
+  // cached value, which may belong to whoever used this browser before (e.g. a guest who then signed in).
+  const { saveNow, discardPending } = useSyncedState({ gridSettings: settings, scheduleTitle, theme }, (saved: AppState) => {
+    setSettings(parseGridSettings(saved.gridSettings))
+    renameSchedule(typeof saved.scheduleTitle === 'string' ? saved.scheduleTitle : '')
     if (saved.theme === 'light' || saved.theme === 'dark') setTheme(saved.theme)
   })
 
@@ -78,15 +89,14 @@ function DashboardPage() {
       .finally(() => setAuthChecked(true))
   }, [])
 
-  // Grow the visible hours whenever an item falls outside them (including after settings are restored).
-  useEffect(() => {
-    setSettings((prev) => fitToItems(prev, items))
-  }, [items, settings, setSettings])
 
   // On a new device there is no local session yet, so wait for the server before deciding.
   if (!session) return authChecked ? <Navigate to="/" replace /> : null
 
   const conflicts = findConflicts(items)
+  // `settings` keeps the hours the user chose; the grid widens past them only while a class needs it,
+  // so moving that class back returns the grid to the chosen hours.
+  const gridSettings = fitToItems(settings, items)
 
   const close = () => setDialog(null)
 
@@ -101,6 +111,17 @@ function DashboardPage() {
     }
     clearSession()
     navigate('/', { replace: true })
+  }
+
+  /** Save the open schedule, have the server switch to another (or a new) one, then load it fresh. */
+  async function switchSchedule(change: () => Promise<unknown>) {
+    await saveNow()
+    // Errors propagate so the schedules dialog can show them; the open schedule stays as it was.
+    await change()
+    // From here the server saves into the newly opened schedule, so nothing from this one may follow it.
+    discardPending()
+    clearScheduleCache()
+    window.location.reload()
   }
 
   async function run(action: () => Promise<void>) {
@@ -200,6 +221,11 @@ function DashboardPage() {
           <button type="button" className="sidebar-btn" onClick={() => setDialog({ kind: 'new' })}>
             New
           </button>
+          {!session.guest && (
+            <button type="button" className="sidebar-btn" onClick={() => setDialog({ kind: 'schedules' })}>
+              Schedules
+            </button>
+          )}
           <hr />
           <button type="button" className="sidebar-btn sidebar-btn-sync" onClick={() => setDialog({ kind: 'gcal' })}>
             <img src={syncIcon} alt="" width={12.986} height={12.986} />
@@ -232,7 +258,7 @@ function DashboardPage() {
           )}
           <ScheduleGrid
             items={items}
-            settings={settings}
+            settings={gridSettings}
             onOpenSettings={() => setDialog({ kind: 'settings' })}
             onSelectItem={(item) => setDialog({ kind: 'edit', item })}
             onSelectSlot={(day, start) => setDialog({ kind: 'add', preset: { day, start } })}
@@ -283,7 +309,7 @@ function DashboardPage() {
           itemRange={itemHourRange(items)}
           onClose={close}
           onSave={(next) => {
-            setSettings(fitToItems(next, items))
+            setSettings(next)
             close()
           }}
         />
@@ -340,6 +366,9 @@ function DashboardPage() {
             })
           }}
         />
+      )}
+      {dialog?.kind === 'schedules' && (
+        <SchedulesModal onClose={close} onSwitch={switchSchedule} />
       )}
       {dialog?.kind === 'account' && (
         <AuthModal

@@ -1,0 +1,215 @@
+.schedules-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 28px 28px;
+}
+
+/* Five per row, so ten schedules fill two rows. */
+.schedules-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.saved-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 12px;
+  border: 1.111px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.saved-slot:hover:not(:disabled) {
+  border-color: var(--text);
+}
+
+.saved-slot:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.saved-slot-active {
+  border: 2px solid var(--accent);
+}
+
+.saved-slot-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.saved-slot-meta {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.saved-slot-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.schedules-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.schedules-edit {
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.schedules-edit:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+/* Edit mode: a round check in each box's corner, filled once the box is selected. */
+.saved-slot-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--muted);
+  border-radius: 9999px;
+  background: var(--surface);
+}
+
+.saved-slot-selected {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.saved-slot-selected .saved-slot-check {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.saved-slot-selected .saved-slot-check::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  width: 4px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.schedules-grid-editing .saved-slot-active:not(.saved-slot-selected) {
+  border: 1.111px solid var(--border);
+}
+
+.schedules-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 28px;
+  border-top: 1.111px solid var(--border);
+}
+
+.schedules-footer-text {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.schedules-footer-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.saved-slot-new {
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+  font-size: 32px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.saved-slot-new:hover:not(:disabled) {
+  color: var(--text);
+}
+
+@media (max-width: 480px) {
+  .schedules-body {
+    padding: 16px;
+  }
+
+  .schedules-grid {
+    gap: 6px;
+  }
+
+  .saved-slot {
+    padding: 6px;
+    border-radius: 8px;
+  }
+
+  .saved-slot-title {
+    font-size: 11px;
+    line-height: 14px;
+  }
+
+  .saved-slot-meta,
+  .saved-slot-badge {
+    display: none;
+  }
+
+  .saved-slot-active {
+    border-width: 2px;
+  }
+
+  .saved-slot-check {
+    top: 4px;
+    right: 4px;
+    width: 14px;
+    height: 14px;
+  }
+
+  .saved-slot-selected .saved-slot-check::after {
+    top: 1px;
+    left: 3.5px;
+    width: 3px;
+    height: 6px;
+  }
+
+  .schedules-footer {
+    padding: 12px 16px;
+  }
+}

@@ -25,7 +25,18 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at     REAL NOT NULL
 );
 
--- owner is "user:<google id>" for signed-in users or "guest:<cookie id>" for guests.
+-- A signed-in user's saved schedules (up to MAX_SCHEDULES); each one's classes and settings
+-- are stored under the owner "schedule:<id>".
+CREATE TABLE IF NOT EXISTS schedules (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS schedules_user ON schedules(user_id);
+
+-- owner is "schedule:<schedule id>" for a signed-in user's schedule, "user:<google id>" for
+-- account-wide settings (and, before schedules existed, a user's only schedule), or
+-- "guest:<cookie id>" for guests.
 CREATE TABLE IF NOT EXISTS items (
     id     INTEGER PRIMARY KEY AUTOINCREMENT,
     owner  TEXT NOT NULL,
@@ -59,3 +70,7 @@ def init_db() -> None:
     with connect() as conn:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
+        # Databases created before multiple schedules lack the column for the open schedule.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+        if "active_schedule_id" not in columns:
+            conn.execute("ALTER TABLE users ADD COLUMN active_schedule_id INTEGER")

@@ -139,8 +139,8 @@ def google_callback(code: str, state: str, request: Request):
         name=profile.get("name") or profile.get("email") or "Google User",
         email=profile.get("email"),
     )
-    # A guest who signs in (e.g. from "Sync GCal") keeps the schedule they built.
-    auth.adopt_guest_data(request.cookies.get(auth.GUEST_COOKIE), user_id)
+    # Guest data stays out of the account; it is dropped along with the guest cookie below.
+    auth.discard_guest_data(request.cookies.get(auth.GUEST_COOKIE))
     session_token = auth.create_session(
         user_id,
         access_token=access_token,
@@ -150,7 +150,7 @@ def google_callback(code: str, state: str, request: Request):
 
     redirect = RedirectResponse(f"{FRONTEND_URL}/dashboard?google=connected", status_code=302)
     auth.set_session_cookie(redirect, session_token)
-    # The guest's data now belongs to the account; a later guest in this browser gets a new id.
+    # A later guest in this browser gets a new id and an empty schedule.
     redirect.delete_cookie(auth.GUEST_COOKIE)
     return redirect
 

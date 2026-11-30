@@ -46,6 +46,15 @@ export function startGoogleSession(name: string, email?: string): Session {
 export function clearSession() {
   try {
     localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // storage unavailable
+  }
+  clearScheduleCache()
+}
+
+/** Forget this browser's cached copy of the open schedule's title and grid settings. */
+export function clearScheduleCache() {
+  try {
     localStorage.removeItem(GRID_SETTINGS_KEY)
     localStorage.removeItem(SCHEDULE_TITLE_KEY)
   } catch {

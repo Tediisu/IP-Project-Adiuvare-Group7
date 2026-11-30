@@ -1,19 +1,43 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import arrowRightIcon from '../assets/icons/arrow-right.svg'
 import calendarIcon from '../assets/icons/calendar.svg'
 import moonIcon from '../assets/icons/moon.svg'
 import AuthModal from '../components/AuthModal'
 import { useTheme } from '../hooks/useTheme'
-import { startGuestSession } from '../lib/session'
+import { clearSession, getSession, startGoogleSession, startGuestSession } from '../lib/session'
 import './LandingPage.css'
 
 function LandingPage() {
   const [authOpen, setAuthOpen] = useState(false)
+  // Signed in with Google: start from this browser's saved session, then confirm it with the server.
+  const [signedIn, setSignedIn] = useState(() => getSession()?.guest === false)
   const { toggleTheme } = useTheme()
   const navigate = useNavigate()
 
-  const openAuth = () => setAuthOpen(true)
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/auth/google/status')
+      .then((response) => response.json())
+      .then((status: { authenticated: boolean; name?: string; email?: string }) => {
+        if (cancelled) return
+        if (status.authenticated && status.name) {
+          startGoogleSession(status.name, status.email)
+          setSignedIn(true)
+        } else if (getSession()?.guest === false) {
+          // The Google session ended on the server, so this browser's copy is stale.
+          clearSession()
+          setSignedIn(false)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // A signed-in user has nothing to log in to, so both buttons take them back to their schedule.
+  const openAuth = () => (signedIn ? navigate('/dashboard') : setAuthOpen(true))
 
   function continueAsGuest() {
     startGuestSession()
@@ -34,7 +58,7 @@ function LandingPage() {
             <img className="invert-dark" src={moonIcon} alt="" width={21.997} height={21.997} />
           </button>
           <button type="button" className="btn btn-primary btn-sm" onClick={openAuth}>
-            Login
+            {signedIn ? 'Dashboard' : 'Login'}
           </button>
         </div>
       </header>

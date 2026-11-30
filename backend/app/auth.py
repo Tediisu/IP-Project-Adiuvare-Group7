@@ -85,33 +85,18 @@ def delete_session(token: str | None) -> None:
         conn.execute("DELETE FROM sessions WHERE id = ?", (_hash(token),))
 
 
-def adopt_guest_data(guest_id: str | None, user_id: str) -> None:
-    """Move a guest's schedule into the account they just signed in to.
+def discard_guest_data(guest_id: str | None) -> None:
+    """Delete a guest's schedule and settings when that browser signs in to an account.
 
-    Guest classes are added to the account's schedule, skipping exact duplicates, so work done
-    as a guest is never lost on sign-in. Guest settings only fill an account that has none, so
-    an account's saved settings are never overwritten. Afterwards nothing is left under the guest
-    id, and the caller clears the guest cookie, so this browser's next guest starts fresh.
+    Guest data is never carried into the account, so the account only ever shows what was saved
+    to it. The caller also clears the guest cookie, which makes this data unreachable, so it is
+    deleted rather than left behind; this browser's next guest starts fresh.
     """
     if not guest_id or not _GUEST_ID.match(guest_id):
         return
-    guest, user = f"guest:{guest_id}", f"user:{user_id}"
+    guest = f"guest:{guest_id}"
     with connect() as conn:
-        # Items are serialized the same way on every write, so equal JSON means an identical class.
-        existing = {row["data"] for row in conn.execute("SELECT data FROM items WHERE owner = ?", (user,))}
-        for row in conn.execute("SELECT id, data FROM items WHERE owner = ?", (guest,)).fetchall():
-            if row["data"] in existing:
-                conn.execute("DELETE FROM items WHERE id = ?", (row["id"],))
-            else:
-                conn.execute("UPDATE items SET owner = ? WHERE id = ?", (user, row["id"]))
-                existing.add(row["data"])
-        conn.execute(
-            """
-            INSERT OR IGNORE INTO app_state (owner, data, updated_at)
-            SELECT ?, data, updated_at FROM app_state WHERE owner = ?
-            """,
-            (user, guest),
-        )
+        conn.execute("DELETE FROM items WHERE owner = ?", (guest,))
         conn.execute("DELETE FROM app_state WHERE owner = ?", (guest,))
 
 
@@ -126,15 +111,71 @@ def set_session_cookie(response: Response, token: str) -> None:
     )
 
 
-def get_owner(request: Request, response: Response) -> str:
-    """Whose data this request reads and writes.
+MAX_SCHEDULES = 10
 
-    Signed-in users own their data by Google account, so it follows them to any device.
-    Guests get a random id cookie, so their data stays private to this browser.
+
+def schedule_owner(schedule_id: int) -> str:
+    return f"schedule:{schedule_id}"
+
+
+def active_schedule_id(user_id: str) -> int:
+    """The schedule this user has open, creating their first one if they have none yet.
+
+    A user from before multiple schedules existed has their classes and settings under
+    "user:<id>"; those become their first schedule, so nothing they saved is lost.
+    """
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT s.id FROM users u JOIN schedules s ON s.id = u.active_schedule_id AND s.user_id = u.id
+            WHERE u.id = ?
+            """,
+            (user_id,),
+        ).fetchone()
+        if row:
+            return row["id"]
+
+        first = conn.execute(
+            "SELECT id FROM schedules WHERE user_id = ? ORDER BY id LIMIT 1", (user_id,)
+        ).fetchone()
+        if first:
+            schedule_id = first["id"]
+        else:
+            schedule_id = conn.execute(
+                "INSERT INTO schedules (user_id, created_at) VALUES (?, ?)", (user_id, time.time())
+            ).lastrowid
+            legacy, owner = f"user:{user_id}", schedule_owner(schedule_id)
+            conn.execute("UPDATE items SET owner = ? WHERE owner = ?", (owner, legacy))
+            conn.execute("UPDATE app_state SET owner = ? WHERE owner = ?", (owner, legacy))
+        conn.execute("UPDATE users SET active_schedule_id = ? WHERE id = ?", (schedule_id, user_id))
+    return schedule_id
+
+
+def get_owners(request: Request, response: Response) -> tuple[str, str]:
+    """(schedule owner, account owner) for this request.
+
+    The schedule owner holds the open schedule's classes and settings; the account owner holds
+    settings that apply to every schedule, like the theme. They are the same for guests, who
+    have a single schedule.
     """
     session = get_session(request.cookies.get(SESSION_COOKIE))
     if session:
-        return f"user:{session['user_id']}"
+        user_id = session["user_id"]
+        return schedule_owner(active_schedule_id(user_id)), f"user:{user_id}"
+    guest = _guest_owner(request, response)
+    return guest, guest
+
+
+def get_owner(request: Request, response: Response) -> str:
+    """Whose schedule this request reads and writes.
+
+    Signed-in users' schedules belong to their Google account, so they follow them to any device.
+    Guests get a random id cookie, so their data stays private to this browser.
+    """
+    return get_owners(request, response)[0]
+
+
+def _guest_owner(request: Request, response: Response) -> str:
 
     guest_id = request.cookies.get(GUEST_COOKIE)
     if not guest_id or not _GUEST_ID.match(guest_id):

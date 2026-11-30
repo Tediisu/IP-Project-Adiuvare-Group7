@@ -98,6 +98,12 @@ export function useSyncedState(snapshot: AppState, onRestore: (saved: AppState) 
     return () => clearTimeout(timer)
   }, [restored, serialized])
 
-  /** Save any unsaved change right away, e.g. before signing out. */
-  return { saveNow: () => flush({ pending, lastSaved, inFlight }, false) }
+  return {
+    /** Save any unsaved change right away, e.g. before signing out. */
+    saveNow: () => flush({ pending, lastSaved, inFlight }, false),
+    /** Drop any unsaved change, e.g. once the server has switched to another schedule it would land in. */
+    discardPending: () => {
+      pending.current = null
+    },
+  }
 }
