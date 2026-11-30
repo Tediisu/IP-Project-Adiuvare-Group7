@@ -15,8 +15,8 @@ export interface GridSettings {
 }
 
 export const DEFAULT_GRID_SETTINGS: GridSettings = {
-  startHour: 8,
-  endHour: 20,
+  startHour: 7,
+  endHour: 24,
   interval: 30,
   weekStart: 'Mon',
   showWeekends: false,
